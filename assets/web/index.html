@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Present</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #15171c; --muted: #616977; --line: #e1e4e9;
+    --accent: #2f6fed; --on-accent: #ffffff; --danger: #c0352c; --ok: #1d8a4e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --card: #181b21; --text: #eef0f4; --muted: #9aa2b1; --line: #2a2f38;
+      --accent: #4d84f5; --danger: #ef6b62; --ok: #4cc27f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .intro { margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 32px 16px; text-align: center;
+          cursor: pointer; transition: border-color .15s, background-color .15s; }
+  .drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           padding: 8px 14px; border-radius: 9px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button.danger { color: var(--danger); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .row:first-child { border-top: 0; padding-top: 0; }
+  .row .info { flex: 1 1 220px; min-width: 0; }
+  .row .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .meta { color: var(--muted); font-size: 14px; }
+  .now { color: var(--ok); font-weight: 600; }
+  .remote { display: flex; gap: 8px; flex-wrap: wrap; }
+  .remote button { flex: 1 1 120px; padding: 14px; font-size: 18px; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 14px; display: none; }
+  .progress div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+  label.check { display: inline-flex; gap: 8px; align-items: center; margin-top: 14px; color: var(--muted); }
+  #pin { font: inherit; font-size: 28px; letter-spacing: .3em; width: 7ch; padding: 6px 10px; border-radius: 9px;
+         border: 1px solid var(--line); background: var(--bg); color: var(--text); text-align: center; }
+  #loginForm { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #status { min-height: 24px; margin: 8px 0 0; color: var(--muted); }
+  #status.error { color: var(--danger); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Present</h1>
+  <p class="intro muted">Put HTML presentations on the TV and run them from here. Keep the Present app open on the TV.</p>
+
+  <section id="login" class="card hidden">
+    <h2>Enter the PIN shown on the TV</h2>
+    <form id="loginForm">
+      <input id="pin" inputmode="numeric" autocomplete="off" maxlength="8" required aria-label="PIN">
+      <button class="primary">Connect</button>
+    </form>
+  </section>
+
+  <div id="app" class="hidden">
+    <section class="card">
+      <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose files to upload">
+        <strong>Drop an .html or .zip file here</strong><br>
+        <span class="muted">or click to choose one. A .zip holds an index.html and the files it uses.</span>
+      </div>
+      <input id="file" type="file" accept=".html,.htm,.zip" multiple hidden>
+      <label class="check"><input id="autoshow" type="checkbox" checked> Show it on the TV straight after uploading</label>
+      <div class="progress" id="progress"><div></div></div>
+    </section>
+
+    <section class="card">
+      <h2>Remote</h2>
+      <div class="remote">
+        <button data-k="prev">◀ Previous</button>
+        <button data-k="next" class="primary">Next ▶</button>
+        <button data-k="exit">Stop</button>
+      </div>
+      <p class="muted" style="margin: 12px 0 0">The arrow keys and the space bar on this computer work too.</p>
+    </section>
+
+    <section class="card">
+      <h2>On the TV</h2>
+      <div id="list"></div>
+    </section>
+  </div>
+  <p id="status" role="status"></p>
+</main>
+<script>
+  const $ = s => document.querySelector(s);
+  let state = { decks: [], playing: null };
+
+  function setStatus(message, isError) {
+    const s = $('#status');
+    s.textContent = message || '';
+    s.className = isError ? 'error' : '';
+  }
+
+  async function api(path, method = 'GET', body) {
+    let r;
+    try {
+      r = await fetch(path, { method, body, headers: { 'X-Present': '1' }, cache: 'no-store' });
+    } catch (e) {
+      throw new Error("Can't reach the TV. Is the Present app open on it?");
+    }
+    if (r.status === 401) { showLogin(); throw new Error('Enter the PIN shown on the TV.'); }
+    let data = {};
+    try { data = await r.json(); } catch (e) { /* empty answer */ }
+    if (!r.ok) throw new Error(data.error || 'Error ' + r.status);
+    return data;
+  }
+
+  function showLogin() {
+    const wasHidden = $('#login').classList.contains('hidden');
+    $('#login').classList.remove('hidden');
+    $('#app').classList.add('hidden');
+    if (wasHidden) $('#pin').focus();
+  }
+
+  function showApp() {
+    $('#login').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+  }
+
+  function size(n) {
+    return n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(1) + ' MB';
+  }
+
+  function button(label, cls, onclick) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.onclick = onclick;
+    return b;
+  }
+
+  function render() {
+    const list = $('#list');
+    list.textContent = '';
+    if (!state.decks.length) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.style.margin = 0;
+      p.textContent = 'Nothing yet. Upload a presentation above.';
+      list.append(p);
+      return;
+    }
+    for (const d of state.decks) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const info = document.createElement('div');
+      info.className = 'info';
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = d.name;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = size(d.size) + ' · ' + new Date(d.modified).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      if (d.id === state.playing) {
+        const now = document.createElement('span');
+        now.className = 'now';
+        now.textContent = ' · on the TV now';
+        meta.append(now);
+      }
+      info.append(name, meta);
+      row.append(info,
+        button('Show on TV', 'primary', () => act(() => api('/api/open?id=' + encodeURIComponent(d.id), 'POST'), 'Showing ' + d.name + ' on the TV')),
+        button('Delete', 'danger', () => {
+          if (confirm('Delete "' + d.name + '" from the TV?')) act(() => api('/api/delete?id=' + encodeURIComponent(d.id), 'POST'), 'Deleted ' + d.name);
+        }));
+      list.append(row);
+    }
+  }
+
+  async function act(fn, done) {
+    try { await fn(); setStatus(done); } catch (e) { setStatus(e.message, true); }
+    refresh().catch(() => {});
+  }
+
+  async function refresh() {
+    state = await api('/api/list');
+    showApp();
+    render();
+  }
+
+  let lastPollFailed = false;
+  async function poll() {
+    try {
+      await refresh();
+      if (lastPollFailed) setStatus('');
+      lastPollFailed = false;
+    } catch (e) {
+      lastPollFailed = !/PIN/.test(e.message);
+      if (lastPollFailed) setStatus(e.message, true);
+    }
+  }
+
+  function uploadOne(file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/upload?name=' + encodeURIComponent(file.name));
+      x.setRequestHeader('X-Present', '1');
+      x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      x.onload = () => {
+        let d = {};
+        try { d = JSON.parse(x.responseText); } catch (e) { /* not JSON */ }
+        if (x.status === 200) resolve(d);
+        else if (x.status === 401) { showLogin(); reject(new Error('Enter the PIN shown on the TV.')); }
+        else reject(new Error(d.error || 'Upload failed (' + x.status + ')'));
+      };
+      x.onerror = () => reject(new Error("The upload failed: can't reach the TV."));
+      x.send(file);
+    });
+  }
+
+  async function uploadFiles(fileList) {
+    const files = [...fileList].filter(f => /\.(html?|zip)$/i.test(f.name));
+    if (!files.length) { setStatus('Choose an .html or .zip file.', true); return; }
+    const bar = $('#progress'), fill = bar.firstElementChild;
+    bar.style.display = 'block';
+    try {
+      let last = null;
+      for (let i = 0; i < files.length; i++) {
+        setStatus('Uploading ' + files[i].name + '…');
+        last = await uploadOne(files[i], p => { fill.style.width = ((i + p) / files.length * 100) + '%'; });
+      }
+      fill.style.width = '100%';
+      let shown = false;
+      if (last && $('#autoshow').checked) {
+        await api('/api/open?id=' + encodeURIComponent(last.id), 'POST');
+        shown = true;
+      }
+      const what = files.length === 1 ? files[0].name : files.length + ' files';
+      setStatus('Uploaded ' + what + (shown ? ' and showing it on the TV.' : '.'));
+    } catch (e) {
+      setStatus(e.message, true);
+    } finally {
+      setTimeout(() => { bar.style.display = 'none'; fill.style.width = '0'; }, 800);
+      refresh().catch(() => {});
+    }
+  }
+
+  async function key(k) {
+    try { await api('/api/key?k=' + k, 'POST'); setStatus(''); } catch (e) { setStatus(e.message, true); }
+  }
+
+  const drop = $('#drop'), picker = $('#file');
+  drop.onclick = () => picker.click();
+  drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picker.click(); } };
+  picker.onchange = () => { uploadFiles(picker.files); picker.value = ''; };
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); uploadFiles(e.dataTransfer.files); };
+  // A file dropped beside the box should not make the browser open it.
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+
+  document.querySelectorAll('[data-k]').forEach(b => { b.onclick = () => key(b.dataset.k); });
+  const keys = { ArrowRight: 'next', ArrowLeft: 'prev', ' ': 'next', PageDown: 'next', PageUp: 'prev',
+                 ArrowUp: 'up', ArrowDown: 'down', Home: 'first', End: 'last', Escape: 'exit' };
+  document.addEventListener('keydown', e => {
+    if ($('#app').classList.contains('hidden') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.matches('input, textarea') || (e.target.matches('button, [role=button]') && (e.key === ' ' || e.key === 'Enter'))) return;
+    const k = keys[e.key];
+    if (!k) return;
+    e.preventDefault();
+    key(k);
+  });
+
+  $('#loginForm').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      await api('/api/login', 'POST', $('#pin').value.trim());
+      $('#pin').value = '';
+      setStatus('');
+      await refresh();
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  };
+
+  poll();
+  setInterval(poll, 3000);
+</script>
+</body>
+</html>

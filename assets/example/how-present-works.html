@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Present works</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1115; color: #eef0f4; overflow: hidden;
+               font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  section { position: absolute; inset: 0; padding: 7vh 8vw; display: flex; flex-direction: column;
+            justify-content: center; opacity: 0; transform: translateX(4vw);
+            transition: opacity .35s ease, transform .35s ease; }
+  section.on { opacity: 1; transform: none; }
+  section.past { transform: translateX(-4vw); }
+  h1 { font-size: 7.5vw; margin: 0 0 2vh; letter-spacing: -.02em; }
+  h2 { font-size: 4.4vw; margin: 0 0 4vh; letter-spacing: -.01em; }
+  p, li { font-size: 2.5vw; line-height: 1.45; color: #c9d2e3; margin: 0 0 1.6vh; }
+  ol, ul { margin: 0; padding-left: 3vw; }
+  .lead { font-size: 3vw; color: #9aa2b1; }
+  .accent { color: #6f9bff; }
+  kbd { display: inline-block; min-width: 2.6vw; padding: .1em .45em; border-radius: .35em; text-align: center;
+        background: #232833; border: 1px solid #39404d; color: #fff; font: inherit; font-weight: 600; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 2.2vh 3vw; align-items: center; }
+  .keys p { margin: 0; }
+  footer { position: absolute; left: 0; right: 0; bottom: 0; height: .7vh; background: #232833; }
+  footer div { height: 100%; width: 0; background: #2f6fed; transition: width .35s ease; }
+  #count { position: absolute; right: 3vw; bottom: 2.5vh; font-size: 1.6vw; color: #6b7280; }
+</style>
+</head>
+<body>
+<section>
+  <h1>Present</h1>
+  <p class="lead">HTML presentations, straight from this TV. No casting, no computer attached.</p>
+  <p class="lead">Press <kbd>→</kbd> or <kbd>OK</kbd> to go on.</p>
+</section>
+
+<section>
+  <h2>Put a presentation on the TV</h2>
+  <ol>
+    <li>Open <span class="accent">Present</span> on the TV.</li>
+    <li>On a computer on the same network, open the address shown at the top of Present's list.</li>
+    <li>Type the PIN shown next to it. The browser remembers it.</li>
+    <li>Drop in an <span class="accent">.html</span> file, or a <span class="accent">.zip</span> with an index.html and its files.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Present with the remote</h2>
+  <div class="keys">
+    <p><kbd>→</kbd>&nbsp;<kbd>OK</kbd></p><p>next slide</p>
+    <p><kbd>←</kbd></p><p>previous slide</p>
+    <p><kbd>↑</kbd>&nbsp;<kbd>↓</kbd></p><p>up and down, for decks that use them (reveal.js vertical slides)</p>
+    <p><kbd>Back</kbd></p><p>leave the presentation</p>
+  </div>
+</section>
+
+<section>
+  <h2>Or run it from the computer</h2>
+  <p>The upload page has <span class="accent">Previous</span> and <span class="accent">Next</span> buttons, and its arrow keys and space bar work like a clicker.</p>
+  <p>Uploading a file with the same name again replaces the old version.</p>
+</section>
+
+<section>
+  <h2>Decks that work well here</h2>
+  <ul>
+    <li>One self-contained .html file, with its styles, scripts and images inside it.</li>
+    <li>reveal.js and most HTML slide decks: they move on the arrow keys.</li>
+    <li>This screen is <span class="accent" id="viewport">…</span> CSS pixels, 16:9. Size text in vw or let the deck scale itself.</li>
+    <li>Keep animations light: the Chromecast HD is a small computer.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>That's it</h2>
+  <p class="lead">Press <kbd>Back</kbd> to return to the list.</p>
+  <p class="lead">You can delete this example from the upload page.</p>
+</section>
+
+<footer><div id="bar"></div></footer>
+<div id="count"></div>
+<script>
+  const slides = [...document.querySelectorAll('section')];
+  let i = 0;
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => { s.classList.toggle('on', k === i); s.classList.toggle('past', k < i); });
+    document.getElementById('bar').style.width = ((i + 1) / slides.length * 100) + '%';
+    document.getElementById('count').textContent = (i + 1) + ' / ' + slides.length;
+  }
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { show(i + 1); e.preventDefault(); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { show(i - 1); e.preventDefault(); }
+    else if (e.key === 'Home') show(0);
+    else if (e.key === 'End') show(slides.length - 1);
+  });
+  document.getElementById('viewport').textContent = innerWidth + ' × ' + innerHeight;
+  show(0);
+</script>
+</body>
+</html>

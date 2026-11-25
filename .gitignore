@@ -1,0 +1,13 @@
+# Build output
+build/
+
+# The signing key build.sh creates. Never publish it: whoever holds it can sign updates of your app.
+signing/
+*.keystore
+*.jks
+
+.DS_Store
+__pycache__/
+
+# Claude Code / oh-my-claudecode session state, written into the working folder
+.omc/
