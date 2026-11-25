@@ -23,30 +23,50 @@ jar="$HOME/.cache/present/${tv//[:\/]/_}.cookies"
 mkdir -p "$(dirname "$jar")"
 chmod 700 "$(dirname "$jar")"
 
-call() { # method path [curl args...]; prints the body, returns non-zero on HTTP errors
-  local method=$1 path=$2; shift 2
-  local out code
-  out=$(curl -sS -X "$method" -b "$jar" -c "$jar" -H 'X-Present: 1' -H 'Expect:' -w '\n%{http_code}' "$@" "http://$tv$path") || {
-    echo "Can't reach the TV at $tv. Is Present open on it?" >&2; return 1; }
+# call METHOD PATH [curl args...] sets $code (000 when the TV did not answer) and $body; true on HTTP 200.
+# Android freezes Present when it is not on screen: the TV then accepts the connection but never answers,
+# so give up after 15 seconds without any data instead of waiting forever.
+code= body=
+call() {
+  local method=$1 path=$2 out; shift 2
+  out=$(curl -sS -X "$method" -b "$jar" -c "$jar" -H 'X-Present: 1' -H 'Expect:' \
+        --connect-timeout 5 --speed-limit 1 --speed-time 15 \
+        -w '\n%{http_code}' "$@" "http://$tv$path" 2>/dev/null) || true
   code=${out##*$'\n'}
   body=${out%$'\n'*}
-  printf '%s\n' "$body"
-  [ "$code" = 200 ] || return 1
+  [ "$code" = 200 ]
+}
+fail() { # message
+  if [ "${code:-000}" = 000 ]; then
+    echo "Present doesn't answer at $tv. Open Present on the TV: it only answers while it is on screen." >&2
+  else
+    echo "$1 (HTTP $code): $body" >&2
+  fi
+  exit 1
 }
 
-if ! call GET /api/list >/dev/null 2>&1; then
+if ! call GET /api/list; then
+  [ "$code" = 401 ] || fail "The TV refused the request"
   pin=${PRESENT_PIN:-}
-  [ -n "$pin" ] || read -r -p "PIN shown on the TV: " pin
-  call POST /api/login --data-binary "$pin" >/dev/null || { echo "Login failed (wrong PIN?)" >&2; exit 1; }
+  if [ -z "$pin" ]; then
+    [ -t 0 ] || { echo "Not logged in: set PRESENT_PIN to the PIN shown on the TV." >&2; exit 1; }
+    read -r -p "PIN shown on the TV: " pin
+  fi
+  call POST /api/login --data-binary "$pin" || fail "Login failed"
   chmod 600 "$jar"
 fi
 
 name=$(basename "$file")
 query=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$name")
-result=$(call POST "/api/upload?name=$query" --data-binary "@$file") || { echo "Upload failed: $result" >&2; exit 1; }
-id=$(printf '%s' "$result" | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+call POST "/api/upload?name=$query" --data-binary "@$file" || fail "Upload failed"
+id=$(printf '%s' "$body" | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
 echo "Uploaded $name as \"$id\""
 
 if [ $show = 1 ]; then
-  call POST "/api/open?id=$id" >/dev/null && echo "Showing it on the TV" || echo "Uploaded, but could not show it: open Present on the TV" >&2
+  if call POST "/api/open?id=$id"; then
+    echo "Showing it on the TV"
+  else
+    echo "Uploaded, but could not show it (HTTP $code): open Present on the TV" >&2
+    exit 1
+  fi
 fi
