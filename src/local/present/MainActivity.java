@@ -1,6 +1,7 @@
 package local.present;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -17,6 +18,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.text.DateFormat;
 import java.util.Date;
@@ -62,7 +64,7 @@ public final class MainActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(items);
 
-        TextView hint = text("OK  start        ←  →  change slide        Back  leave the presentation", 16, 0xFF6B7280, false);
+        TextView hint = text("OK  start        Hold OK  delete        ←  →  change slide        Back  leave the presentation", 16, 0xFF6B7280, false);
         hint.setPadding(dp(12), dp(12), dp(12), 0);
 
         column.addView(title);
@@ -111,9 +113,14 @@ public final class MainActivity extends Activity {
             line.append("      PIN   ");
             bright(line, app.pin);
         }
+        List<Decks.Deck> all = app.decks.list();
+        long used = 0;
+        for (Decks.Deck d : all) used += d.size;
+        line.append("\nPresentations use ").append(size(used)).append(" of the TV's storage; ")
+                .append(size(getFilesDir().getUsableSpace())).append(" free.");
         address.setText(line);
 
-        List<Decks.Deck> decks = app.decks.list();
+        List<Decks.Deck> decks = all;
         String keep = focusedId;
         items.removeAllViews();
         View focus = null;
@@ -153,12 +160,35 @@ public final class MainActivity extends Activity {
         v.setLayoutParams(lp);
 
         v.setOnClickListener(x -> startActivity(PlayerActivity.intent(this, d.id)));
+        v.setOnLongClickListener(x -> {
+            confirmDelete(d);
+            return true;
+        });
         v.setOnFocusChangeListener((x, has) -> {
             if (has) focusedId = d.id;
             float s = has ? 1.02f : 1f;
             x.animate().scaleX(s).scaleY(s).setDuration(120).start();
         });
         return v;
+    }
+
+    /** Hold OK on a deck: delete it from the TV to free its space, after a confirmation. */
+    private void confirmDelete(Decks.Deck d) {
+        new AlertDialog.Builder(this)
+                .setTitle("Delete \u201c" + d.name + "\u201d?")
+                .setMessage("It is removed from the TV and frees " + size(d.size) + ". Upload it again to get it back.")
+                .setNegativeButton("Keep", null)
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    App app = App.get();
+                    if (app.decks.delete(d.id)) {
+                        app.deleted(d.id);
+                        Toast.makeText(this, "Deleted " + d.name, Toast.LENGTH_SHORT).show();
+                    }
+                    if (d.id.equals(focusedId)) focusedId = null;
+                    refresh();
+                })
+                .show()
+                .getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
     }
 
     private static void bright(SpannableStringBuilder b, String s) {

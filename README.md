@@ -10,6 +10,8 @@ Google TV.
   network. A PIN shown on the TV unlocks the upload page.
 - **Present** full screen with the TV remote: → or OK for the next slide, ← for the previous one, ↑ ↓ for
   vertical slides, Back to leave.
+- **Free up space on the TV:** hold OK on a deck in the list to delete it. The list shows how much the
+  decks use and how much storage is free.
 - **Control it from the computer** too: the upload page has Previous / Next / Stop buttons, and its arrow keys
   and space bar work like a clicker.
 - **Works offline.** reveal.js and most HTML slide decks work as they are, because the remote's keys reach the
@@ -37,8 +39,8 @@ PRESENT_TV=192.168.1.50:8080 tools/upload.sh --show deck.html
 
 It asks for the PIN the first time and keeps the session in `~/.cache/present/`.
 
-The app adds a short example deck, "How Present works", the first time it starts. Delete it from the upload
-page whenever you like.
+The app adds a short example deck, "How Present works", the first time it starts. Delete it on the TV (hold
+OK on it) or from the upload page whenever you like.
 
 ## Making decks that work well
 
